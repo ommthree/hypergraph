@@ -1,0 +1,131 @@
+{
+  "metadata": {
+    "name": "Flood Cascade Example",
+    "description": "Industrial estate flooding with infrastructure failure cascade",
+    "version": "1.0",
+    "author": "Owen Matthews"
+  },
+  "nodes": [
+    {
+      "name": "d",
+      "type": "float",
+      "initial": 0.5,
+      "bounds": [0.0, 10.0],
+      "units": "m",
+      "description": "Flood depth"
+    },
+    {
+      "name": "v",
+      "type": "float",
+      "initial": 0.4,
+      "bounds": [0.0, 5.0],
+      "units": "m/s",
+      "description": "Flow velocity"
+    },
+    {
+      "name": "tau",
+      "type": "float",
+      "initial": 0.5,
+      "bounds": [0.0, 24.0],
+      "units": "h",
+      "description": "Duration"
+    },
+    {
+      "name": "s",
+      "type": "float",
+      "initial": 0.0,
+      "bounds": [0.0, 10.0],
+      "description": "Scour proxy"
+    },
+    {
+      "name": "sigma",
+      "type": "float",
+      "initial": 0.0,
+      "bounds": [0.0, 1.0],
+      "description": "Structural degradation index"
+    },
+    {
+      "name": "P_fail",
+      "type": "bool",
+      "initial": false,
+      "description": "Substation failure indicator"
+    },
+    {
+      "name": "Lambda",
+      "type": "bool",
+      "initial": false,
+      "description": "Systemic loss indicator"
+    }
+  ],
+  "hyperedges": [
+    {
+      "name": "H1_hydrodynamic_loading",
+      "tail": ["d", "v", "tau"],
+      "head": ["s", "sigma"],
+      "guard": {
+        "type": "conjunction",
+        "conditions": [
+          {"var": "d", "op": ">", "threshold": 2.0},
+          {"var": "v", "op": ">", "threshold": 1.2},
+          {"var": "tau", "op": ">", "threshold": 4.0}
+        ]
+      },
+      "update": {
+        "type": "formula",
+        "outputs": {
+          "s": "0.3*d + 0.2*v + 0.1*tau + gauss(0, 0.05)",
+          "sigma": "clamp(0.05*d + 0.1*v + 0.03*tau + gauss(0, 0.02), 0, 1)"
+        }
+      }
+    },
+    {
+      "name": "H3_substation_failure",
+      "tail": ["s", "sigma"],
+      "head": ["P_fail"],
+      "guard": {
+        "type": "disjunction",
+        "conditions": [
+          {"var": "s", "op": ">", "threshold": 0.8},
+          {"var": "sigma", "op": ">", "threshold": 0.4}
+        ]
+      },
+      "update": {
+        "type": "bernoulli_logistic",
+        "formula": "-3.0 + 1.4*s + 3.0*sigma",
+        "output": "P_fail",
+        "value_if_true": true
+      }
+    },
+    {
+      "name": "H2_systemic_loss",
+      "tail": ["s", "sigma", "P_fail"],
+      "head": ["Lambda"],
+      "guard": {
+        "type": "expression",
+        "expression": "P_fail and (s > 1.0 or sigma > 0.5)"
+      },
+      "update": {
+        "type": "bernoulli_logistic",
+        "formula": "-2.0 + 0.9*s + 1.4*sigma + 1.0",
+        "output": "Lambda",
+        "value_if_true": true
+      }
+    }
+  ],
+  "exogenous": {
+    "type": "sinusoidal",
+    "variables": ["d", "v", "tau"],
+    "parameters": {
+      "period": 20,
+      "d_amplitude": 2.2,
+      "d_baseline": 0.5,
+      "v_amplitude": 1.4,
+      "v_baseline": 0.4,
+      "v_phase_offset": -0.4
+    }
+  },
+  "simulation": {
+    "duration": 20,
+    "seed": 42
+  }
+}
